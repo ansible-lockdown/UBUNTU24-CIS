@@ -25,6 +25,7 @@
         - item != "/var/log/utmp"
         - item != "/var/log/wtmp"
         - item != "/var/log/lastlog"
+        - item != "/var/log/README"
       ansible.builtin.file:
         path: "{{ item }}"
         mode: 'u-x,g-wx,o-rwx'
@@ -33,7 +34,7 @@
       register: discovered_file_exists_nottmp
 
     - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | change permissions on login records and sssd logs"
-      when: item in ["/var/log/btmp", "/var/log/utmp", "/var/log/wtmp", "/var/log/lastlog"] or ('sssd' in item or 'SSSD' in item)
+      when: item in ["/var/log/btmp", "/var/log/utmp", "/var/log/wtmp", "/var/log/lastlog", "/var/log/README"] or ('sssd' in item or 'SSSD' in item)
       ansible.builtin.file:
         path: "{{ item }}"
         mode: 'ug-x,o-wx'

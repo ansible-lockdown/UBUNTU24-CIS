@@ -2,6 +2,82 @@
 
 ## CIS Benchmark 2.0.0
 
+## December 2026 - QA fixes
+
+- ci: PR pipelines triggered by pull_request, not pull_request_target; fork and Dependabot PRs skipped
+- ci: first-interaction welcome job removed
+- ci: PR pipelines merged into lockdown_workflow.yml
+- ci: each run publishes its result as a pipeline badge
+- ci: test instance destroyed unless debug is enabled
+- ci: Dependabot update target set to the 2.0.0 benchmark line
+- ci: actions/checkout 7.0.1, aws-actions/configure-aws-credentials 6.3.2
+- ci: actions.lock regenerated
+- README: pipeline badges read the published results
+- Changelog: 1.0.0 November 2026 section added
+- audit binary: syver 0.20.0
+- audit bridge: min_int_uid
+- mount options: fstab source, fstype, options, dump and passno kept
+- /tmp remount: only a busy mount tolerated, tmp.mount reload errors surface
+- auditd immutable check moved to prelim, auditctl -s enabled 2
+- auditd rules change flags a reboot only when the kernel is immutable
+- auditd rules: auid>=UID_MIN, auid!=unset
+- UID_MIN discovered from /etc/login.defs by default, before the pre-remediation audit
+- Flush handlers tagged always
+- pre-remediation audit import tagged run_audit
+- check mode: package gates on auditd, aide, cron, rsyslog, sudo, pwquality, acl, apparmor, time sync and ufw
+- discovery: shadow, rsyslog config and auditd log_file read errors no longer hidden
+- 1.1.1.x: module unload tolerates in-use and builtin modules, in-use flags a reboot only when the module config changed
+- 1.1.1.11: discovery script not run in check mode before it is written
+- 1.1.1.11: warning raised only when the script reports findings
+- 1.1.1.x: fs_with_cves.sh reports loaded modules, exact module name match
+- 1.1.2.1.2-4: options applied to tmpfs /tmp in fstab
+- 1.3.1.2: only apparmor=0 removed, grub.d files included
+- 1.4.1: grub user file mode 0700, hash hidden from logs
+- 1.5.7: apport defaults written only while apport is installed
+- 1.5.10: hard core values above 0 commented out
+- 1.6.6: skipped when /etc/motd is absent
+- 1.7.6: Enable=true commented in xdmcp block only
+- 1.7.6: xdmcp tag corrected
+- 1.7.7: WaylandEnable inserted after anchored daemon section
+- 2.1.8, 2.1.18: automated tag typo
+- 2.1.18: snmp tag
+- 2.4.2.1: daemon group discovery errors no longer hidden
+- 3.1.1: grub cmdline check anchored, run only for the grub method
+- 3.1.2: wireless driver discovery skips interfaces with no driver module
+- 3.1.2: loaded wireless driver module flags a reboot only when the modprobe config changed
+- 3.2.x: module unload tolerates in-use and builtin modules, in-use flags a reboot only when the module config changed
+- 5.2.3: sudoers edit validated with visudo
+- 5.2.4: exclude list matched by exact name, empty list handled
+- 5.2.4: every NOPASSWD tag on a line converted in one run
+- 5.2.6: timestamp_timeout discovery anchored to Defaults
+- 5.3.3.1.3: root_unlock_time under 60 commented out in faillock.conf
+- 5.3.3.4.1: nullok removed from pam_unix lines only
+- 5.4.1.x: connecting-user match by exact name
+- 5.4.1.x: chage, useradd and passwd failures no longer hidden
+- 5.4.1.5: inactive lock applied when ubtu24cis_uses_root is true
+- 5.4.2.3: awk anchored, no grep
+- 5.4.2.6: root umask tightened only when weaker
+- 5.4.2.7: system accounts selected by min_int_uid
+- 5.4.2.8: accounts set to nologin locked same run
+- 5.4.3.1: nologin lines commented out in /etc/shells
+- 5.4.3.3: 50-umask.sh leaves a stricter umask in place
+- 6.1.2.1: package facts recaptured after the rsyslog install
+- 6.1.2.4: skipped when rsyslog is not installed
+- 6.1.3.1: /var/log/README kept at ug-x,o-wx
+- 6.2.1.3, 6.2.1.4: audit=1 and audit_backlog_limit set in GRUB_CMDLINE_LINUX in place, removed from GRUB_CMDLINE_LINUX_DEFAULT
+- 6.2.1.3, 6.2.1.4: GRUB_CMDLINE_LINUX created when absent
+- 6.2.4.2, 6.2.4.4: hidden audit log files included
+- 7.1.x: file state checks are list tests, hard links accepted
+- 7.1.11: benchmark mount filter and exclusions, no touch
+- 7.1.12: benchmark fstype and mount exclusions, files and directories only
+- 7.2.3: group check without pwck
+- 7.2.5-7.2.7: pwck pipe removed
+- 7.2.8: duplicate group names read from /etc/group
+- 7.2.9: users selected by valid shell; homes created and fixed in the interactive UID range, others warned
+- 7.2.9, 7.2.10: shared and / homes warned, not changed
+- 7.2.10: dot file mode, owner and group per benchmark; .forward and .rhosts warned
+- 7.2.10: each dot file handled once, nested homes no longer flip ownership
+
 ## November 2026 - QA fixes
 
 - audit binary switched from goss to syver v0.16.0

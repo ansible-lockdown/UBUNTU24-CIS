@@ -33,7 +33,6 @@
           set -o pipefail
           awk -F: -v u='{{ ubtu24cis_playbook_user }}' '$1 == u {print $2; f=1} END {if (!f) print "not found"}' /etc/shadow
       changed_when: false
-      failed_when: false
       check_mode: false
       args:
         executable: "{{ ubtu24cis_shell_executable }}"
@@ -174,12 +173,15 @@
     file: section_7/main.yml
 
 - name: Run auditd logic
-  when: update_audit_template
+  when:
+    - update_audit_template
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags: always
   ansible.builtin.import_tasks:
     file: auditd.yml
 
 - name: Flush handlers
+  tags: always
   ansible.builtin.meta: flush_handlers
 
 - name: Reboot system

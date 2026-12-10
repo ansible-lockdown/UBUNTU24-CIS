@@ -101,9 +101,9 @@ post_audit_outfile: "{{ audit_log_dir }}/{{ ansible_facts['hostname'] }}-{{ benc
 
 ### Audit binary settings ###
 audit_bin_version:
-  release: v0.16.0
-  AMD64_checksum: 'sha256:2b1cba854e8cf912e11b38dab3d0241c109728ee4d30345824067ef417a2a720'
-  ARM64_checksum: 'sha256:dd35d056379ab1e1cb425b83fc8edc43bad1c87573505d50fb44602a59caab5d'
+  release: v0.20.0
+  AMD64_checksum: 'sha256:1123c21f9199a49f03b027aa8327b18b40f65e0d3b2c5d6176bb9663033c3982'
+  ARM64_checksum: 'sha256:42d72647965f253323756ef6f86087c63d5633c48799712463a51f36a56cc745'
 audit_bin_path: /usr/local/bin/
 audit_bin: "{{ audit_bin_path }}syver"
 audit_format: json

@@ -188,7 +188,6 @@
     - level1-server
     - level1-workstation
     - automated
-    - automation
     - patch
     - ftp
     - rule_2.1.8
@@ -510,9 +509,8 @@
     - level1-server
     - level1-workstation
     - automated
-    - automation
     - patch
-    - samba
+    - snmp
     - rule_2.1.18
     - NIST800-53R5_CM-7
   block:

@@ -337,11 +337,27 @@
     - rule_1.7.6
     - NIST800-53R5_SI-4
     - gnome
-    - xdcmp
-  ansible.builtin.lineinfile:
-    path: /etc/gdm3/custom.conf
-    regexp: '^Enable.*=.*true'
-    state: absent
+    - xdmcp
+  block:
+    - name: "1.7.6 | AUDIT | Ensure XDMCP is not enabled | Find GDM files with an xdmcp block"
+      ansible.builtin.find:
+        paths:
+          - /etc/gdm3
+          - /etc/gdm
+        patterns:
+          - custom.conf
+          - daemon.conf
+        contains: '(?i)^\s*\[xdmcp\]'
+      register: discovered_gdm_xdmcp_files
+
+    - name: "1.7.6 | PATCH | Ensure XDMCP is not enabled | Comment out Enable=true in the xdmcp block"
+      ansible.builtin.replace:
+        path: "{{ item.path }}"
+        after: '(?:^|\n)[ \t]*\[xdmcp\]'
+        before: '(?:\n[ \t]*\[|\Z)'
+        regexp: '^([ \t]*Enable\s*=\s*true.*)$'
+        replace: '# \1'
+      loop: "{{ discovered_gdm_xdmcp_files.files }}"
 
 - name: "1.7.7 | PATCH | Ensure Xwayland is configured"
   when:
@@ -359,4 +375,4 @@
     path: /etc/gdm3/custom.conf
     regexp: '^(#)?WaylandEnable\s*='
     line: 'WaylandEnable=false'
-    insertafter: '\[daemon\]'
+    insertafter: '^\[daemon\]'

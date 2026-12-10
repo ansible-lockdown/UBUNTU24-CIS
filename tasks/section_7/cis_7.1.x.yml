@@ -33,7 +33,7 @@
     owner: root
     group: root
     mode: 'u-x,go-wx'
-  failed_when: discovered_file_exists_password_hyphen.state not in '[ file, absent ]'
+  failed_when: discovered_file_exists_password_hyphen.state not in ['file', 'hard', 'absent']
   register: discovered_file_exists_password_hyphen
 
 - name: "7.1.3 | PATCH | Ensure access to /etc/group is configured"
@@ -69,7 +69,7 @@
     owner: root
     group: root
     mode: 'u-x,go-wx'
-  failed_when: discovered_file_exists_group_hyphen.state not in '[ file, absent ]'
+  failed_when: discovered_file_exists_group_hyphen.state not in ['file', 'hard', 'absent']
   register: discovered_file_exists_group_hyphen
 
 - name: "7.1.5 | PATCH | Ensure access to /etc/shadow is configured"
@@ -105,7 +105,7 @@
     owner: root
     group: root
     mode: 'u-x,g-wx,o-rwx'
-  failed_when: discovered_file_exists_shadow_hyphen.state not in '[ file, absent ]'
+  failed_when: discovered_file_exists_shadow_hyphen.state not in ['file', 'hard', 'absent']
   register: discovered_file_exists_shadow_hyphen
 
 - name: "7.1.7 | PATCH | Ensure access to /etc/gshadow is configured"
@@ -141,7 +141,7 @@
     owner: root
     group: root
     mode: 'u-x,g-wx,o-rwx'
-  failed_when: discovered_file_exists_gshadow_hyphen.state not in '[ file, absent ]'
+  failed_when: discovered_file_exists_gshadow_hyphen.state not in ['file', 'hard', 'absent']
   register: discovered_file_exists_gshadow_hyphen
 
 - name: "7.1.9 | PATCH | Ensure access to /etc/shells is configured"
@@ -177,7 +177,7 @@
     owner: root
     group: root
     mode: 'u-x,go-rwx'
-  failed_when: discovered_file_exists_opasswd.state not in '[ file, absent ]'
+  failed_when: discovered_file_exists_opasswd.state not in ['file', 'hard', 'absent']
   register: discovered_file_exists_opasswd
   loop:
     - /etc/security/opasswd
@@ -198,14 +198,16 @@
     - NIST800-53R5_AC-3
     - NIST800-53R5_MP-2
   block:
-    - name: "7.1.11 | AUDIT | Ensure world writable files and directories are secured | Get list of world-writable files"
+    - name: "7.1.11 | AUDIT | Ensure world writable files and directories are secured | Get list of world-writable files and directories without the sticky bit"
       ansible.builtin.shell: |
         set -o pipefail
-        df --local -P | awk {'if (NR!=1) print $6'} | xargs -I '{}' find '{}' -xdev -type f -perm -0002
+        findmnt -Dkerno fstype,target | awk '($1 !~ /^[[:space:]]*(nfs|proc|cifs|smb|vfat|iso9660|efivarfs|selinuxfs|ncpfs)/ && $2 !~ /^(\/run|\/tmp|\/var\/tmp)(\/|$)/){print $2}' | while IFS= read -r l_mount; do
+          find "$l_mount" -mount -xdev \( -path "*/containers/storage/*" -o -path "*/containerd/*" -o -path "*/kubelet/*" -o -path "/sys/*" -o -path "/snap/*" -o -path "/boot/efi/*" \) -prune -o \( -type f -perm -0002 -printf 'f %p\n' \) -o \( -type d -perm -0002 ! -perm -1000 -printf 'd %p\n' \) 2>/dev/null
+        done
       args:
         executable: "{{ ubtu24cis_shell_executable }}"
-      failed_when: discovered_worldwriteable_files.rc not in [0, 1]
       changed_when: false
+      failed_when: discovered_worldwriteable_files.rc not in [0, 1]
       check_mode: false
       register: discovered_worldwriteable_files
 
@@ -216,19 +218,19 @@
       ansible.builtin.file:
         path: '{{ item }}'
         mode: 'o-w'
-        state: touch
-      loop: "{{ discovered_worldwriteable_files.stdout_lines }}"
-      loop_control:
-        label: "{{ item }}"
+        state: file
+      failed_when: discovered_worldwriteable_file_adjust.state | default('failed') not in ['file', 'hard', 'absent']
+      register: discovered_worldwriteable_file_adjust
+      loop: "{{ discovered_worldwriteable_files.stdout_lines | select('match', '^f ') | map('regex_replace', '^f ', '') | list }}"
 
     - name: "7.1.11 | PATCH | Ensure world writable files and directories are secured | sticky bit set on world-writable directories"
-      ansible.builtin.shell: |
-        set -o pipefail
-        df --local -P | awk {'if (NR!=1) print $6'} | xargs -I '{}' find '{}' -xdev -type d -perm -0002 2>/dev/null | xargs -r chmod a+t
-      args:
-        executable: "{{ ubtu24cis_shell_executable }}"
-      changed_when: false
-      failed_when: false
+      when: discovered_worldwriteable_files.stdout_lines is defined
+      ansible.builtin.file:
+        path: "{{ item }}"
+        mode: 'a+t'
+      failed_when: discovered_worldwriteable_dir_sticky.state | default('failed') not in ['directory', 'absent']
+      register: discovered_worldwriteable_dir_sticky
+      loop: "{{ discovered_worldwriteable_files.stdout_lines | select('match', '^d ') | map('regex_replace', '^d ', '') | list }}"
 
 - name: "7.1.12 | PATCH | Ensure no files or directories without an owner and a group exist"
   when: ubtu24cis_rule_7_1_12
@@ -245,15 +247,12 @@
     warn_control_id: '7.1.12'
   block:
     - name: "7.1.12 | AUDIT | Ensure no files or directories without an owner and a group exist | Get list files or directories"
-      ansible.builtin.command: find {{ item.mount }} -xdev {{ ubtu24cis_exclude_unowned_search_path }} \( -nouser -o -nogroup \) {{ ubtu24cis_exclude_unowned_filesystem_types }}
+      ansible.builtin.command: find {{ item.mount }} -xdev {{ ubtu24cis_exclude_unowned_search_path }} \( -type f -o -type d \) \( -nouser -o -nogroup \) {{ ubtu24cis_exclude_unowned_filesystem_types }}
       changed_when: false
       failed_when: discovered_unowned_files.rc not in [0, 1]
       check_mode: false
       register: discovered_unowned_files
-      with_items:
-        - "{{ ansible_facts['mounts'] }}"
-      loop_control:
-        label: "{{ item.mount }}"
+      loop: "{{ ansible_facts['mounts'] | rejectattr('fstype', 'in', ['nfs', 'nfs4', 'proc', 'cifs', 'smb', 'smb3', 'vfat', 'iso9660', 'efivarfs', 'selinuxfs', 'ncpfs']) | rejectattr('mount', 'match', '^/(run|tmp|var/tmp)(/|$)') | list }}"
 
     - name: "7.1.12 | AUDIT | Ensure no files or directories without an owner and a group exist | Flatten no_user_items results for easier use"
       ansible.builtin.set_fact:

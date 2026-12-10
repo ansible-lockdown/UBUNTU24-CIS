@@ -17,15 +17,26 @@
     - NIST800-53R5_CM-7
     - NIST800-53R5_IA-5
     - user
-  ansible.builtin.shell: |
-    set -o pipefail
-    grep -E -v '^(root|halt|sync|shutdown):' /etc/passwd | awk -F: '($7 !~ /(nologin|false)$/ && $7 != "/dev/null") { print $6 }'
-  args:
-    executable: "{{ ubtu24cis_shell_executable }}"
-  changed_when: false
-  check_mode: false
-  register: discovered_interactive_users_home
+  block:
+    - name: "7.2.9/10 | AUDIT | Interactive User accounts home directories | Get users with a valid shell"
+      ansible.builtin.shell: |
+        set -o pipefail
+        l_valid_shells="^($(awk -F/ '$NF != "nologin" {print}' /etc/shells | sed -rn '/^\//{s,/,\\/,g;p}' | paste -s -d '|' -))$"
+        awk -v pat="$l_valid_shells" -v uid_min="{{ min_int_uid }}" -v uid_max="{{ max_int_uid }}" -F: '$NF ~ pat {
+          h = $(NF-1); sub(/\/+$/, "", h); c = ($3 >= uid_min + 0 && $3 <= uid_max + 0) ? "r" : "o"
+          if (h == "") print "root_dir:" c ":" $1 ":" $4 ":/"
+          else if (h in seen) print "shared:" c ":" $1 ":" $4 ":" h
+          else { seen[h] = $1; print "home:" c ":" $1 ":" $4 ":" h }
+        }' /etc/passwd
+      args:
+        executable: "{{ ubtu24cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      register: discovered_interactive_users_home
 
+    - name: "7.2.9/10 | AUDIT | Interactive User accounts home directories | Set users in the interactive UID range"
+      ansible.builtin.set_fact:
+        discovered_interactive_regular_users: "{{ discovered_interactive_users_home.stdout_lines | select('match', '^home:r:') | map('split', ':') | map(attribute='2') | list }}"
 - name: "7.2.1 | PATCH | Ensure accounts in /etc/passwd use shadowed passwords"
   when: ubtu24cis_rule_7_2_1
   tags:
@@ -96,13 +107,9 @@
     warn_control_id: '7.2.3'
   block:
     - name: "7.2.3 | AUDIT | Ensure all groups in /etc/passwd exist in /etc/group | Check /etc/passwd entries"
-      ansible.builtin.shell: |
-        set -o pipefail
-        pwck -r | grep 'no group' | awk '{ gsub("[:\47]",""); print $2}'
-      args:
-        executable: "{{ ubtu24cis_shell_executable }}"
+      ansible.builtin.command: awk -F':' 'NR == FNR { l_gid[$3]; next } !($4 in l_gid) { print $1 }' /etc/group /etc/passwd
       changed_when: false
-      failed_when: false
+      failed_when: discovered_passwd_gid_check.rc != 0
       check_mode: false
       register: discovered_passwd_gid_check
 
@@ -178,13 +185,9 @@
     warn_control_id: '7.2.5'
   block:
     - name: "7.2.5 | AUDIT | Ensure no duplicate UIDs exist | Check for duplicate UIDs"
-      ansible.builtin.shell: |
-        set -o pipefail
-        pwck -r | awk -F: '{if ($3 in uid) print $1 ; else uid[$3]}' /etc/passwd
-      args:
-        executable: "{{ ubtu24cis_shell_executable }}"
+      ansible.builtin.command: awk -F':' '{if ($3 in uid) print $1 ; else uid[$3]}' /etc/passwd
       changed_when: false
-      failed_when: false
+      failed_when: discovered_user_uid_check.rc != 0
       check_mode: false
       register: discovered_user_uid_check
 
@@ -216,13 +219,9 @@
     warn_control_id: '7.2.6'
   block:
     - name: "7.2.6 | AUDIT | Ensure no duplicate GIDs exist | Check for duplicate GIDs"
-      ansible.builtin.shell: |
-        set -o pipefail
-        pwck -r | awk -F: '{if ($3 in users) print $1 ; else users[$3]}' /etc/group
-      args:
-        executable: "{{ ubtu24cis_shell_executable }}"
+      ansible.builtin.command: awk -F':' '{if ($3 in users) print $1 ; else users[$3]}' /etc/group
       changed_when: false
-      failed_when: false
+      failed_when: discovered_user_gid_check.rc != 0
       check_mode: false
       register: discovered_user_gid_check
 
@@ -254,13 +253,9 @@
     warn_control_id: '7.2.7'
   block:
     - name: "7.2.7 | AUDIT | Ensure no duplicate user names exist | Check for duplicate User Names"
-      ansible.builtin.shell: |
-        set -o pipefail
-        pwck -r | awk -F: '{if ($1 in users) print $1 ; else users[$1]}' /etc/passwd
-      args:
-        executable: "{{ ubtu24cis_shell_executable }}"
+      ansible.builtin.command: awk -F':' '{if ($1 in users) print $1 ; else users[$1]}' /etc/passwd
       changed_when: false
-      failed_when: false
+      failed_when: discovered_username_check.rc != 0
       check_mode: false
       register: discovered_username_check
 
@@ -294,11 +289,11 @@
     - name: "7.2.8 | AUDIT | Ensure no duplicate group names exist | Check for duplicate group names"
       ansible.builtin.shell: |
         set -o pipefail
-        getent group | cut -d: -f1 | sort | uniq -d
+        cut -d: -f1 /etc/group | sort | uniq -d
       args:
         executable: "{{ ubtu24cis_shell_executable }}"
       changed_when: false
-      failed_when: false
+      failed_when: discovered_group_check.rc != 0
       check_mode: false
       register: discovered_group_check
 
@@ -322,44 +317,84 @@
     - users
     - rule_7.2.9
     - NIST800-53R5_NA
+  vars:
+    warn_control_id: '7.2.9'
   block:
-    - name: "7.2.9 | PATCH | Ensure local interactive user home directories are configured | Create dir if absent"
-      ansible.builtin.file:
-        path: "{{ item.dir }}"
-        state: directory
-        owner: "{{ item.id }}"
-        group: "{{ item.gid }}"
-        mode: 'g-w,o-rwx'
-      loop: "{{ prelim_captured_passwd_data | selectattr('uid', '>=', min_int_uid | int) | selectattr('uid', '<=', max_int_uid | int) | list }}"
-      loop_control:
-        label: "{{ item.id }}"
-
-    - name: "7.2.9 | AUDIT | Ensure local interactive user home directories are configured | Check interactive homes exist"
+    - name: "7.2.9 | AUDIT | Ensure local interactive user home directories are configured | Check interactive homes"
       ansible.builtin.stat:
-        path: "{{ item }}"
+        path: "{{ item.split(':', 4)[4] }}"
+        follow: true
       loop: "{{ discovered_interactive_users_home.stdout_lines }}"
       register: discovered_interactive_homes_stat
 
+    - name: "7.2.9 | PATCH | Ensure local interactive user home directories are configured | Create missing homes"
+      when:
+        - item.item is match('home:r:')
+        - not item.stat.exists
+      ansible.builtin.file:
+        path: "{{ item.item.split(':', 4)[4] }}"
+        state: directory
+        owner: "{{ item.item.split(':', 4)[2] }}"
+        group: "{{ item.item.split(':', 4)[3] }}"
+        mode: 'g-w,o-rwx'
+      loop: "{{ discovered_interactive_homes_stat.results }}"
+      register: discovered_interactive_homes_created
+
+    - name: "7.2.9 | PATCH | Ensure local interactive user home directories are configured | Set owner and mode"
+      when:
+        - item.item is match('home:r:')
+        - item.stat.isdir | default(false)
+      ansible.builtin.file:
+        path: "{{ item.stat.path }}"
+        state: directory
+        owner: "{{ item.item.split(':', 4)[2] }}"
+        mode: 'g-w,o-rwx'
+      loop: "{{ discovered_interactive_homes_stat.results }}"
+
+    - name: "7.2.9 | AUDIT | Ensure local interactive user home directories are configured | Warn on homes not changed"
+      when: >-
+        item.item is match('(shared|root_dir):') or
+        (item.item is match('home:r:') and item.stat.exists and not item.stat.isdir | default(false)) or
+        (item.item is match('home:o:') and (not item.stat.isdir | default(false) or item.stat.pw_name != item.item.split(':', 4)[2] or
+        item.stat.wgrp or item.stat.roth or item.stat.woth or item.stat.xoth))
+      ansible.builtin.debug:
+        msg: "Warning!! Home directory of {{ item.item.split(':', 4)[2] }} needs manual review (shared, /, not a directory, or outside the interactive UID range): {{ item.item.split(':', 4)[4] }}"
+      loop: "{{ discovered_interactive_homes_stat.results }}"
+      register: discovered_interactive_homes_warn
+
+    - name: "7.2.9 | AUDIT | Ensure local interactive user home directories are configured | Set warning count"
+      when: discovered_interactive_homes_warn.results | map(attribute='skipped', default=false) | reject | list | length > 0
+      ansible.builtin.import_tasks:
+        file: warning_facts.yml
+
     # set default ACLs so the homedir has an effective umask of 0027
     - name: "7.2.9 | PATCH | Ensure local interactive user home directories are configured | Set group ACL"
-      when: not system_is_container
+      when:
+        - not system_is_container
+        - not ansible_check_mode or 'acl' in ansible_facts['packages']
       ansible.posix.acl:
         path: "{{ item }}"
         default: true
         etype: group
         permissions: rx
         state: present
-      loop: "{{ discovered_interactive_homes_stat.results | default([]) | selectattr('stat.isdir', 'defined') | selectattr('stat.isdir') | map(attribute='item') | list }}"
+      loop: "{{ ubtu24cis_interactive_acl_homes }}"
+      vars:
+        ubtu24cis_interactive_acl_homes: "{{ (discovered_interactive_homes_stat.results | selectattr('item', 'match', 'home:r:') | selectattr('stat.isdir', 'defined') | selectattr('stat.isdir') | map(attribute='stat.path') | list) + ([] if ansible_check_mode else (discovered_interactive_homes_created.results | default([]) | selectattr('changed', 'defined') | selectattr('changed') | map(attribute='path') | list)) }}"
 
     - name: "7.2.9 | PATCH | Ensure local interactive user home directories are configured | Set other ACL"
-      when: not system_is_container
+      when:
+        - not system_is_container
+        - not ansible_check_mode or 'acl' in ansible_facts['packages']
       ansible.posix.acl:
         path: "{{ item }}"
         default: true
         etype: other
         permissions: 0
         state: present
-      loop: "{{ discovered_interactive_homes_stat.results | default([]) | selectattr('stat.isdir', 'defined') | selectattr('stat.isdir') | map(attribute='item') | list }}"
+      loop: "{{ ubtu24cis_interactive_acl_homes }}"
+      vars:
+        ubtu24cis_interactive_acl_homes: "{{ (discovered_interactive_homes_stat.results | selectattr('item', 'match', 'home:r:') | selectattr('stat.isdir', 'defined') | selectattr('stat.isdir') | map(attribute='stat.path') | list) + ([] if ansible_check_mode else (discovered_interactive_homes_created.results | default([]) | selectattr('changed', 'defined') | selectattr('changed') | map(attribute='path') | list)) }}"
 
 - name: "7.2.10 | PATCH | Ensure local interactive user dot files access is configured"
   when:
@@ -380,79 +415,60 @@
   vars:
     warn_control_id: '7.2.10'
   block:
-    - name: "7.2.10 | AUDIT | Ensure local interactive user dot files access is configured"
+    - name: "7.2.10 | AUDIT | Ensure local interactive user dot files access is configured | Check for files"
       ansible.builtin.shell: |
         set -o pipefail
-        find {{ discovered_interactive_users_home.stdout_lines | list | join(' ') }} -name "\.*" -type f{% for f in ubtu24cis_dotfile_exclusions %} ! -name "{{ f }}"{% endfor %}
+        a_done=()
+        while IFS=: read -r l_len l_tag l_class l_user l_gid l_home; do
+          [ -n "$l_home" ] || continue
+          a_prune=()
+          for l_done in "${a_done[@]}"; do
+            case "$l_done" in "$l_home"/*) a_prune+=(-path "$l_done" -prune -o) ;; esac
+          done
+          a_done+=("$l_home")
+          [ -d "$l_home" ] || continue
+          l_group="$(id -gn "$l_user")"
+          { find "$l_home" -xdev "${a_prune[@]}" -type f -name '.*'{% for f in ubtu24cis_dotfile_exclusions %} ! -name '{{ f }}'{% endfor %} -printf '%m %u %g %p\n' 2>/dev/null || true; } | while read -r l_mode l_own l_grp l_file; do
+            case "${l_file##*/}" in
+              .forward|.rhost|.rhosts) echo "remove $l_user $l_group $l_file"; continue ;;
+              .netrc|.bash_history) l_mask=0177 ;;
+              *) l_mask=0133 ;;
+            esac
+            if [ $(( 0$l_mode & l_mask )) -gt 0 ] || [ "$l_own" != "$l_user" ] || [ "$l_grp" != "$l_group" ]; then
+              echo "$l_mask $l_user $l_group $l_file"
+            fi
+          done
+        done < <(printf '%s\n' {{ discovered_interactive_users_home.stdout_lines | select('match', 'home:') | map('quote') | join(' ') }} | awk -F: '{print length($NF) ":" $0}' | sort -s -t: -k1,1nr)
       args:
         executable: "{{ ubtu24cis_shell_executable }}"
       changed_when: false
-      failed_when: discovered_homedir_hidden_files.rc not in [ 0, 1 ]
       check_mode: false
       register: discovered_homedir_hidden_files
 
     - name: "7.2.10 | AUDIT | Ensure local interactive user dot files access is configured | Warning on files found"
-      when:
-        - discovered_homedir_hidden_files.stdout | length > 0
-        - not ubtu24cis_dotperm_ansiblemanaged
+      when: ubtu24cis_dotfile_review | length > 0
       ansible.builtin.debug:
         msg:
-          - "Warning!! Please investigate that hidden files found in users home directories match control requirements."
+          - "Warning!! Dot files need manual review. .forward, .rhost and .rhosts files must be removed by hand; files of users outside the interactive UID range, in shared or / homes, or with ubtu24cis_dotperm_ansiblemanaged false are not changed."
+          - "{{ ubtu24cis_dotfile_review }}"
+      vars:
+        ubtu24cis_dotfile_review: "{{ (discovered_homedir_hidden_files.stdout_lines | select('match', 'remove ') | map('split', ' ', 3) | map('last') | list) + (discovered_homedir_hidden_files.stdout_lines | reject('match', 'remove ') | map('split', ' ', 3) | rejectattr('1', 'in', discovered_interactive_regular_users if ubtu24cis_dotperm_ansiblemanaged else []) | map('last') | list) + (discovered_interactive_users_home.stdout_lines | select('match', '(shared|root_dir):') | map('split', ':', 4) | map('last') | list) }}"
 
     - name: "7.2.10 | AUDIT | Ensure local interactive user dot files access is configured | Set warning count"
-      when:
-        - discovered_homedir_hidden_files.stdout | length > 0
-        - not ubtu24cis_dotperm_ansiblemanaged
+      when: ubtu24cis_dotfile_review | length > 0
       ansible.builtin.import_tasks:
         file: warning_facts.yml
+      vars:
+        ubtu24cis_dotfile_review: "{{ (discovered_homedir_hidden_files.stdout_lines | select('match', 'remove ') | list) + (discovered_homedir_hidden_files.stdout_lines | reject('match', 'remove ') | map('split', ' ', 3) | rejectattr('1', 'in', discovered_interactive_regular_users if ubtu24cis_dotperm_ansiblemanaged else []) | list) + (discovered_interactive_users_home.stdout_lines | select('match', '(shared|root_dir):') | list) }}"
 
-    - name: "7.2.10 | AUDIT | Ensure local interactive user dot files access is configured"
+    - name: "7.2.10 | PATCH | Ensure local interactive user dot files access is configured | Set mode, owner and group"
       when:
-        - discovered_homedir_hidden_files.stdout | length > 0
         - ubtu24cis_dotperm_ansiblemanaged
-      block:
-        - name: "7.2.10 | AUDIT | Ensure local interactive user dot files access is configured | Changes files if configured .bash_history & .netrc"
-          when:
-            - discovered_homedir_hidden_files.stdout | length > 0
-            - item | basename in ['.bash_history','.netrc']
-          ansible.builtin.file:
-            path: "{{ item }}"
-            mode: 'u-x,go-rwx'
-          failed_when: discovered_dot_bash_history_to_change.state not in '[ file, absent ]'
-          register: discovered_dot_bash_history_to_change
-          loop: "{{ discovered_homedir_hidden_files.stdout_lines }}"
-
-        - name: "7.2.10 | AUDIT | Ensure local interactive user dot files access is configured | Changes files if configured file mode"
-          ansible.builtin.file:
-            path: '{{ item }}'
-            mode: 'u-x,go-wx'
-          failed_when: discovered_dot_bash_history_to_change_mode.state not in '[ file, absent ]'
-          register: discovered_dot_bash_history_to_change_mode
-          loop: "{{ discovered_homedir_hidden_files.stdout_lines }}"
-
-        - name: "7.2.10 | AUDIT | Ensure local interactive user dot files access is configured | Changes files ownerships"
-          ansible.builtin.file:
-            path: "{{ item }}"
-            owner: "{{ prelim_captured_passwd_data | selectattr('dir', 'in', discovered_interactive_users_home.stdout_lines) | selectattr('dir', 'in', item) | map(attribute='uid') | last }}"
-            group: "{{ prelim_captured_passwd_data | selectattr('dir', 'in', discovered_interactive_users_home.stdout_lines) | selectattr('dir', 'in', item) | map(attribute='gid') | last }}"
-          failed_when: discovered_dot_bash_history_to_change_ownership.state not in '[ file, absent ]'
-          register: discovered_dot_bash_history_to_change_ownership
-          loop: "{{ discovered_homedir_hidden_files.stdout_lines }}"
-
-        - name: "7.2.10 | PATCH | Ensure local interactive user dot files access is configured | Changes files if configured"
-          ansible.builtin.file:
-            path: '{{ item }}'
-            mode: 'go-w'
-            owner: "{{ prelim_captured_passwd_data | selectattr('dir', 'in', discovered_interactive_users_home.stdout_lines) | selectattr('dir', 'in', item) | map(attribute='uid') | last }}"
-            group: "{{ prelim_captured_passwd_data | selectattr('dir', 'in', discovered_interactive_users_home.stdout_lines) | selectattr('dir', 'in', item) | map(attribute='gid') | last }}"
-          with_items: "{{ discovered_homedir_hidden_files.stdout_lines }}"
-
-        - name: "7.2.10 | AUDIT | Ensure local interactive user dot files access is configured | rename .forward or .rhosts files"
-          when:
-            - item | basename in ['.forward','.rhosts']
-            - item is not search ("CIS")
-          ansible.builtin.command: "mv {{ item }} {{ item }}_CIS_TOBEREVIEWED"
-          changed_when: true
-          loop: "{{ discovered_homedir_hidden_files.stdout_lines }}"
-          loop_control:
-            label: "{{ item }}"
+        - not item is match('remove ')
+        - item.split(' ', 3)[1] in discovered_interactive_regular_users
+      ansible.builtin.file:
+        path: "{{ item.split(' ', 3)[3] }}"
+        owner: "{{ item.split(' ', 3)[1] }}"
+        group: "{{ item.split(' ', 3)[2] }}"
+        mode: "{{ (item.split(' ', 3)[0] == '0177') | ternary('u-x,go-rwx', 'u-x,go-wx') }}"
+      loop: "{{ discovered_homedir_hidden_files.stdout_lines }}"

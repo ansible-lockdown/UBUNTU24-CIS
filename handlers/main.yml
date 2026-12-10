@@ -14,6 +14,8 @@
     state: present
     fstype: "{{ prelim_mount_point_fs_and_options[mount_point]['fs_type'] }}"
     opts: "{{ prelim_mount_point_fs_and_options[mount_point]['options'] | unique | join(',') }}"
+    dump: "{{ prelim_mount_point_fs_and_options[mount_point]['dump'] | default('0') }}"
+    passno: "{{ prelim_mount_point_fs_and_options[mount_point]['passno'] | default('0') }}"
   listen: "Remount /dev/shm"
 
 - name: "Remounting /dev/shm"
@@ -33,6 +35,8 @@
     state: present
     fstype: "{{ prelim_mount_point_fs_and_options[mount_point]['fs_type'] }}"
     opts: "{{ prelim_mount_point_fs_and_options[mount_point]['options'] | unique | join(',') }}"
+    dump: "{{ prelim_mount_point_fs_and_options[mount_point]['dump'] | default('0') }}"
+    passno: "{{ prelim_mount_point_fs_and_options[mount_point]['passno'] | default('0') }}"
   listen: "Remount /home"
 
 - name: "Remounting /home"
@@ -52,6 +56,8 @@
     state: present
     fstype: "{{ prelim_mount_point_fs_and_options[mount_point]['fs_type'] }}"
     opts: "{{ prelim_mount_point_fs_and_options[mount_point]['options'] | unique | join(',') }}"
+    dump: "{{ prelim_mount_point_fs_and_options[mount_point]['dump'] | default('0') }}"
+    passno: "{{ prelim_mount_point_fs_and_options[mount_point]['passno'] | default('0') }}"
   listen: "Remount /var"
 
 - name: "Remounting /var"
@@ -71,6 +77,8 @@
     state: present
     fstype: "{{ prelim_mount_point_fs_and_options[mount_point]['fs_type'] }}"
     opts: "{{ prelim_mount_point_fs_and_options[mount_point]['options'] | unique | join(',') }}"
+    dump: "{{ prelim_mount_point_fs_and_options[mount_point]['dump'] | default('0') }}"
+    passno: "{{ prelim_mount_point_fs_and_options[mount_point]['passno'] | default('0') }}"
   listen: "Remount /var/tmp"
 
 - name: "Remounting /var/tmp"
@@ -90,6 +98,8 @@
     state: present
     fstype: "{{ prelim_mount_point_fs_and_options[mount_point]['fs_type'] }}"
     opts: "{{ prelim_mount_point_fs_and_options[mount_point]['options'] | unique | join(',') }}"
+    dump: "{{ prelim_mount_point_fs_and_options[mount_point]['dump'] | default('0') }}"
+    passno: "{{ prelim_mount_point_fs_and_options[mount_point]['passno'] | default('0') }}"
   listen: "Remount /var/log"
 
 - name: "Remounting /var/log"
@@ -109,6 +119,8 @@
     state: present
     fstype: "{{ prelim_mount_point_fs_and_options[mount_point]['fs_type'] }}"
     opts: "{{ prelim_mount_point_fs_and_options[mount_point]['options'] | unique | join(',') }}"
+    dump: "{{ prelim_mount_point_fs_and_options[mount_point]['dump'] | default('0') }}"
+    passno: "{{ prelim_mount_point_fs_and_options[mount_point]['passno'] | default('0') }}"
   listen: "Remount /var/log/audit"
 
 - name: "Remounting /var/log/audit"
@@ -144,6 +156,7 @@
     state: restarted
 
 - name: Restart syslog service
+  when: not ansible_check_mode or ubtu24cis_syslog_service in ansible_facts['packages']
   ansible.builtin.systemd:
     name: "{{ ubtu24cis_syslog_service }}"
     state: restarted
@@ -175,6 +188,7 @@
   changed_when: true
 
 - name: Reload ufw
+  when: not ansible_check_mode or 'ufw' in ansible_facts['packages']
   community.general.ufw:
     state: reloaded
 
@@ -199,7 +213,9 @@
   changed_when: true
 
 - name: Auditd rules reload
-  when: discovered_augenrules_check.stdout | default('') is search('No change') or discovered_auditd_immutable_check.rc | default(0) == 1
+  when:
+    - not system_is_container
+    - prelim_auditd_immutable_check.rc | default(1) != 0
   ansible.builtin.command: augenrules --load
   changed_when: true
   failed_when: discovered_augenrule_load.rc not in [ 0, 1 ]
@@ -208,8 +224,8 @@
 
 - name: Audit_immutable_fact
   when:
-    - discovered_audit_rules_updated.changed
-    - discovered_auditd_immutable_check is defined
+    - discovered_audit_rules_updated.changed | default(false)
+    - prelim_auditd_immutable_check.rc | default(1) == 0
   ansible.builtin.debug:
     msg: "Reboot required for auditd to apply new rules as immutable set"
   changed_when: true
@@ -219,7 +235,7 @@
 - name: Stop auditd process
   when:
     - not system_is_container
-    - discovered_auditd_immutable_check.rc | default(0) == 1
+    - prelim_auditd_immutable_check.rc | default(1) != 0
   ansible.builtin.command: systemctl kill auditd
   changed_when: true
   listen: Update auditd
@@ -227,7 +243,8 @@
 - name: Start auditd process
   when:
     - not system_is_container
-    - discovered_auditd_immutable_check.rc | default(0) == 1
+    - prelim_auditd_immutable_check.rc | default(1) != 0
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   ansible.builtin.systemd:
     name: auditd
     state: started
