@@ -14,10 +14,10 @@
     - NIST800-53R5_CM-6
     - NIST800-53R5_CM-7
     - NIST800-53R5_IA-5
-  ansible.builtin.lineinfile:
+  ansible.builtin.replace:
     path: /etc/shells
-    regexp: nologin
-    state: absent
+    regexp: '^([ \t]*[^#\n]*/nologin\b.*)$'
+    replace: '# \1'
 
 - name: "5.4.3.2 | PATCH | Ensure default user shell timeout is configured"
   when: ubtu24cis_rule_5_4_3_2

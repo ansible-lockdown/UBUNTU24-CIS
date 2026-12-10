@@ -398,7 +398,9 @@
     update_audit_template: true
 
 - name: "6.2.3.30 | AUDIT | Ensure the running and on disk configuration is the same"
-  when: ubtu24cis_rule_6_2_3_30
+  when:
+    - ubtu24cis_rule_6_2_3_30
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation

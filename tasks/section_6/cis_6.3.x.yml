@@ -106,12 +106,14 @@
       register: discovered_aide_timer_template
 
     - name: "6.3.2 | PATCH | Ensure filesystem integrity is regularly checked | unmask service"
+      when: not (ansible_check_mode and discovered_aide_timer_template is changed)
       ansible.builtin.systemd:
         name: dailyaidecheck.service
         masked: false
         daemon_reload: "{{ discovered_aide_timer_template is changed }}"
 
     - name: "6.3.2 | PATCH | Ensure filesystem integrity is regularly checked | timer"
+      when: not (ansible_check_mode and discovered_aide_timer_template is changed)
       ansible.builtin.systemd:
         name: dailyaidecheck.timer
         masked: false
@@ -122,6 +124,7 @@
   when:
     - ubtu24cis_rule_6_3_3
     - ubtu24cis_config_aide
+    - not ansible_check_mode or 'aide' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation

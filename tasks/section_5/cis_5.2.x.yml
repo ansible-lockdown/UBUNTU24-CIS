@@ -36,7 +36,9 @@
     lock_timeout: "{{ ubtu24cis_apt_lock_timeout }}"
 
 - name: "5.2.2 | PATCH | Ensure sudo commands use pty"
-  when: ubtu24cis_rule_5_2_2
+  when:
+    - ubtu24cis_rule_5_2_2
+    - not ansible_check_mode or ubtu24cis_sudo_package in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
@@ -75,7 +77,9 @@
       loop: "{{ discovered_sudoers_not_use_pty.stdout_lines }}"
 
 - name: "5.2.3 | PATCH | Ensure sudo log file exists"
-  when: ubtu24cis_rule_5_2_3
+  when:
+    - ubtu24cis_rule_5_2_3
+    - not ansible_check_mode or ubtu24cis_sudo_package in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
@@ -90,9 +94,12 @@
     regexp: '^Defaults\s+logfile'
     line: 'Defaults        logfile="{{ ubtu24cis_sudo_logfile }}"'
     insertafter: '^\s*Defaults'
+    validate: '/usr/sbin/visudo -cf %s'
 
 - name: "5.2.4 | PATCH | Ensure users must provide password for escalation"
-  when: ubtu24cis_rule_5_2_4
+  when:
+    - ubtu24cis_rule_5_2_4
+    - not ansible_check_mode or ubtu24cis_sudo_package in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation
@@ -118,15 +125,15 @@
       when: discovered_sudoers_nopasswd.stdout | length > 0
       ansible.builtin.replace:
         path: "{{ item }}"
-        regexp: '^((?!#|{% for name in ubtu24cis_sudoers_exclude_nopasswd_list %}{{ name }}{% if not loop.last -%}|{%- endif -%}{% endfor %}).*)NOPASSWD(.*)'
-        replace: '\1PASSWD\2'
+        regexp: '^([ \t]*(?:#{% if ubtu24cis_sudoers_exclude_nopasswd_list | length > 0 %}|(?:{{ ubtu24cis_sudoers_exclude_nopasswd_list | map("regex_escape") | join("|") }})[ \t]{% endif %})[^\n]*)|\bNO(PASSWD)\b'
+        replace: '\1\2'
         validate: '/usr/sbin/visudo -cf %s'
-      loop: "{{ discovered_sudoers_nopasswd.stdout_lines }}"
-      loop_control:
-        label: "{{ item }}"
+      loop: "{{ discovered_sudoers_nopasswd.stdout_lines | unique }}"
 
 - name: "5.2.5 | PATCH | Ensure re-authentication for privilege escalation is not disabled globally"
-  when: ubtu24cis_rule_5_2_5
+  when:
+    - ubtu24cis_rule_5_2_5
+    - not ansible_check_mode or ubtu24cis_sudo_package in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
@@ -145,7 +152,9 @@
     label: "{{ item }}"
 
 - name: "5.2.6 | PATCH | Ensure sudo timestamp_timeout is configured"
-  when: ubtu24cis_rule_5_2_6
+  when:
+    - ubtu24cis_rule_5_2_6
+    - not ansible_check_mode or ubtu24cis_sudo_package in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
@@ -158,7 +167,7 @@
     - name: "5.2.6 | AUDIT | Ensure sudo timestamp_timeout is configured | Get files with timeout set"
       ansible.builtin.shell: |
         set -o pipefail
-        grep -is 'timestamp_timeout' /etc/sudoers /etc/sudoers.d/* | cut -d":" -f1 | uniq | sort
+        grep -isE '^\s*Defaults.*timestamp_timeout' /etc/sudoers /etc/sudoers.d/* | cut -d":" -f1 | sort -u
       args:
         executable: "{{ ubtu24cis_shell_executable }}"
       changed_when: false

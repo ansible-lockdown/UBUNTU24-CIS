@@ -1,11 +1,13 @@
 ---
 
-name: Main pipeline
+name: Lockdown pipeline
 
 on: # yamllint disable-line rule:truthy
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
     branches:
+      - devel
+      - benchmark*
       - main
       - latest
     paths:
@@ -14,20 +16,24 @@ on: # yamllint disable-line rule:truthy
       - '**.j2'
       - '**.ps1'
       - '**.cfg'
-
-# Allow permissions for AWS auth
-permissions:
-  id-token: write
-  contents: read
-  pull-requests: read
+  # Allow manual running of workflow
+  workflow_dispatch:
 
 # A workflow run is made up of one or more jobs
 # that can run sequentially or in parallel
 jobs:
   # This workflow contains a single job that tests the playbook
   playbook-test:
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')
     # The type of runner that the job will run on
     runs-on: self-hosted
+
+    # Allow permissions for AWS auth
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: read
+
     env:
       ENABLE_DEBUG: ${{ vars.ENABLE_DEBUG }}
       # Imported as a variable by terraform
@@ -41,24 +47,23 @@ jobs:
         # working-directory: .github/workflows
 
     steps:
+
       - name: Git clone the lockdown repository to test
-        uses: actions/checkout@v7.0.0
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
+        uses: actions/checkout@v7.0.1
 
       - name: If a variable for IAC_BRANCH is set use that branch
         working-directory: .github/workflows
         run: |
           if [ ${{ vars.IAC_BRANCH }} != '' ]; then
-            echo "IAC_BRANCH=${{ vars.IAC_BRANCH }}" >> $GITHUB_ENV
-            echo "Pipeline using the following IAC branch ${{ vars.IAC_BRANCH }}"
+              echo "IAC_BRANCH=${{ vars.IAC_BRANCH }}" >> $GITHUB_ENV
+              echo "Pipeline using the following IAC branch ${{ vars.IAC_BRANCH }}"
           else
-            echo IAC_BRANCH=main >> $GITHUB_ENV
+              echo IAC_BRANCH=main >> $GITHUB_ENV
           fi
 
       # Pull in terraform code for linux servers
       - name: Clone GitHub IaC plan
-        uses: actions/checkout@v7.0.0
+        uses: actions/checkout@v7.0.1
         with:
           repository: ansible-lockdown/github_linux_IaC
           path: .github/workflows/github_linux_IaC
@@ -67,7 +72,7 @@ jobs:
       # Uses dedicated restricted role and policy to enable this only for this task
       # No credentials are part of github for AWS auth
       - name: configure aws credentials
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ secrets.AWS_ASSUME_ROLE }}
           role-session-name: ${{ secrets.AWS_ROLE_SESSION }}
@@ -79,7 +84,6 @@ jobs:
           echo "OSVAR = $OSVAR"
           echo "benchmark_type = $benchmark_type"
           pwd
-          ls
         env:
           # Imported from GitHub variables this is used to load the relevant OS.tfvars file
           OSVAR: ${{ vars.OSVAR }}
@@ -131,10 +135,24 @@ jobs:
     # Remove test system - User secrets to keep if necessary
 
       - name: Tofu Destroy
-        if: always() && env.ENABLE_DEBUG == 'false'
+        if: always() && env.ENABLE_DEBUG != 'true'
         env:
           OSVAR: ${{ vars.OSVAR }}
           TF_VAR_benchmark_type: ${{ vars.BENCHMARK_TYPE }}
           TF_VAR_privsubnet_id: ${{ secrets.AWS_PRIVSUBNET_ID }}
           TF_VAR_vpc_secgrp_id: ${{ secrets.AWS_VPC_SECGRP_ID }}
         run: tofu destroy -var-file "${OSVAR}.tfvars" --auto-approve -input=false
+
+  # Publish this run's result as the pipeline badge for the target branch
+  badge:
+    needs: playbook-test
+    if: always() && contains(fromJSON('["success", "failure"]'), needs.playbook-test.result)
+    permissions:
+      contents: read
+    uses: ansible-lockdown/github_linux_IaC/.github/workflows/export_pipeline_badge.yml@self_hosted
+    with:
+      repo_name: ${{ github.repository }}
+      target: ${{ github.base_ref || github.ref_name }}
+      result: ${{ needs.playbook-test.result }}
+    secrets:
+      BADGE_PUSH_TOKEN: ${{ secrets.BADGE_PUSH_TOKEN }}

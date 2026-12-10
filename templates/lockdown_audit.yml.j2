@@ -19,6 +19,9 @@ ubtu24cis_level_2: {{ ubtu24cis_level_2 }}
 #  to enable rules that may have IO impact on a system e.g. full filesystem scans or CPU heavy
 run_heavy_tests: {{ audit_run_heavy_tests }}
 
+# UID_MIN discovered from /etc/login.defs (audit rule auid tests)
+min_int_uid: {{ min_int_uid }}
+
 #  True is BIOS based system else set to false
 ubtu24cis_legacy_boot: true
 

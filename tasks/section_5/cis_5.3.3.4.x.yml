@@ -16,7 +16,7 @@
     - name: "5.3.3.4.1 | PATCH | Ensure pam_unix does not include nullok | capture state"
       ansible.builtin.shell: |
         set -o pipefail
-        grep -E "pam_unix.so.*nullok" /etc/pam.d/common-{password,auth,account,session,session-noninteractive} /usr/share/pam-configs/* | cut -d ':' -f1 | uniq
+        grep -E "pam_unix.so.*nullok" /etc/pam.d/common-{password,auth,account,session,session-noninteractive} /usr/share/pam-configs/* | cut -d ':' -f1 | sort -u
       args:
         executable: "{{ ubtu24cis_shell_executable }}"
       changed_when: false
@@ -28,11 +28,9 @@
       when: discovered_pam_nullok.stdout | length > 0
       ansible.builtin.replace:
         path: "{{ item }}"
-        regexp: nullok
-        replace: ''
+        regexp: '^([^#\n]*\bpam_unix\.so\b[^#\n]*?)[ \t]+nullok(?=[ \t]|$)'
+        replace: '\1'
       loop: "{{ discovered_pam_nullok.stdout_lines }}"
-      loop_control:
-        label: "{{ item }}"
       notify: Pam_auth_update_pwunix
 
 - name: "5.3.3.4.2 | PATCH | Ensure pam_unix does not include remember"

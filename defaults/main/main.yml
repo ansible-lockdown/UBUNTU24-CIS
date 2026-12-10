@@ -75,8 +75,9 @@ ubtu24cis_shell_executable: /bin/bash
 ubtu24cis_temp_exec_location: /var
 
 # UID settings for interactive users
-# These are discovered via logins.def if set true
-discover_int_uid: false
+# These are discovered from /etc/login.defs (UID_MIN, UID_MAX, GID_MIN) if set true
+# Set false to use the min_int_uid and max_int_uid values below
+discover_int_uid: true
 # This variable sets the minimum number from which to search for UID
 # Note that the value will be dynamically overwritten if variable `discover_int_uid` has
 # been set to `true`.

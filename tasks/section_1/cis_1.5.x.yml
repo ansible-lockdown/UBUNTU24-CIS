@@ -172,6 +172,7 @@
     - apport
   block:
     - name: "1.5.7 | PATCH | Ensure Automatic Error Reporting is configured | disable"
+      when: "'apport' in ansible_facts['packages']"
       ansible.builtin.lineinfile:
         path: /etc/default/apport
         regexp: ^enabled
@@ -199,14 +200,29 @@
     - rule_1.5.10
     - NIST800-53R5_CM-6
     - coredump
-  ansible.builtin.lineinfile:
-    path: /etc/security/limits.d/99_zero_core.conf
-    regexp: '^\* hard core'
-    line: '* hard core 0'
-    create: true
-    owner: root
-    group: root
-    mode: 'go-r'
+  block:
+    - name: "1.5.10 | AUDIT | Ensure core file size is configured | Find limits.d files"
+      ansible.builtin.find:
+        paths: /etc/security/limits.d
+        patterns: '*'
+      register: discovered_limits_d_files
+
+    - name: "1.5.10 | PATCH | Ensure core file size is configured | Comment out hard core values above 0"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*[^#\s][^\n]*[ \t]+hard[ \t]+core[ \t]+([1-9][0-9]*|unlimited|infinity)\b.*)$'
+        replace: '# \1'
+      loop: "{{ ['/etc/security/limits.conf'] + (discovered_limits_d_files.files | map(attribute='path') | list) }}"
+
+    - name: "1.5.10 | PATCH | Ensure core file size is configured | Set hard core 0"
+      ansible.builtin.lineinfile:
+        path: /etc/security/limits.d/99_zero_core.conf
+        regexp: '^\* hard core'
+        line: '* hard core 0'
+        create: true
+        owner: root
+        group: root
+        mode: 'go-r'
 
 - name: "1.5.11 | PATCH | Ensure systemd-coredump ProcessSizeMax is configured"
   when: ubtu24cis_rule_1_5_11

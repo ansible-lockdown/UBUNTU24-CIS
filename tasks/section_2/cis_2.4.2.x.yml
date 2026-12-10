@@ -24,7 +24,7 @@
       args:
         executable: "{{ ubtu24cis_shell_executable }}"
       changed_when: false
-      failed_when: false
+      failed_when: discovered_at_groups.rc not in [ 0, 2 ]
       check_mode: false
       register: discovered_at_groups
 

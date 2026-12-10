@@ -1,7 +1,9 @@
 ---
 
 - name: "6.2.2.1 | PATCH | Ensure audit log storage size is configured"
-  when: ubtu24cis_rule_6_2_2_1
+  when:
+    - ubtu24cis_rule_6_2_2_1
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation
@@ -18,7 +20,9 @@
   notify: Update auditd
 
 - name: "6.2.2.2 | PATCH | Ensure audit logs are not automatically deleted"
-  when: ubtu24cis_rule_6_2_2_2
+  when:
+    - ubtu24cis_rule_6_2_2_2
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation
@@ -34,7 +38,9 @@
   notify: Update auditd
 
 - name: "6.2.2.3 | PATCH | Ensure system is disabled when audit logs are full"
-  when: ubtu24cis_rule_6_2_2_3
+  when:
+    - ubtu24cis_rule_6_2_2_3
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation
@@ -55,7 +61,9 @@
   notify: Update auditd
 
 - name: "6.2.2.4 | PATCH | Ensure system warns when audit logs are low on space"
-  when: ubtu24cis_rule_6_2_2_4
+  when:
+    - ubtu24cis_rule_6_2_2_4
+    - not ansible_check_mode or 'auditd' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation

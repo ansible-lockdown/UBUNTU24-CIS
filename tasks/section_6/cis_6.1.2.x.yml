@@ -19,9 +19,26 @@
     name: rsyslog
     state: present
     lock_timeout: "{{ ubtu24cis_apt_lock_timeout }}"
+  register: discovered_rsyslog_pkg_added
+
+- name: "6.1.2.1 | PATCH | Ensure rsyslog is installed | Recapture packages"
+  when:
+    - ubtu24cis_rule_6_1_2_1
+    - discovered_rsyslog_pkg_added is changed
+  tags:
+    - level1-server
+    - level1-workstation
+    - automated
+    - patch
+    - rule_6.1.2.1
+    - rsyslog
+  ansible.builtin.package_facts:
+    manager: auto
 
 - name: "6.1.2.2 | PATCH | Ensure rsyslog service is enabled and active"
-  when: ubtu24cis_rule_6_1_2_2
+  when:
+    - ubtu24cis_rule_6_1_2_2
+    - not ansible_check_mode or 'rsyslog' in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
@@ -39,7 +56,9 @@
     state: started
 
 - name: "6.1.2.3 | PATCH | Ensure rsyslog log file creation mode is configured"
-  when: ubtu24cis_rule_6_1_2_3
+  when:
+    - ubtu24cis_rule_6_1_2_3
+    - not ansible_check_mode or 'rsyslog' in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
@@ -57,7 +76,9 @@
   notify: Restart syslog service
 
 - name: "6.1.2.4 | PATCH | Ensure rsyslog logging is configured"
-  when: ubtu24cis_rule_6_1_2_4
+  when:
+    - ubtu24cis_rule_6_1_2_4
+    - "'rsyslog' in ansible_facts['packages']"
   tags:
     - level1-server
     - level1-workstation
@@ -86,7 +107,6 @@
     - name: "6.1.2.4 | AUDIT | Ensure rsyslog logging is configured | Gather rsyslog current config"
       ansible.builtin.command: "cat {{ discovered_rsyslog_config_path.stdout }}"
       changed_when: false
-      failed_when: discovered_rsyslog_config.rc not in [0, 1]
       check_mode: false
       register: discovered_rsyslog_config
 
@@ -133,6 +153,7 @@
     - ubtu24cis_rule_6_1_2_5
     - not ubtu24cis_system_is_log_server
     - ubtu24cis_remote_log_server | length > 0
+    - not ansible_check_mode or 'rsyslog' in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
@@ -150,7 +171,9 @@
     mode: 'g-wx,o-rwx'
 
 - name: "6.1.2.6 | PATCH | Ensure rsyslog is not configured to receive logs from a remote client"
-  when: ubtu24cis_rule_6_1_2_6
+  when:
+    - ubtu24cis_rule_6_1_2_6
+    - not ansible_check_mode or 'rsyslog' in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation

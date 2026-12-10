@@ -17,7 +17,9 @@
     lock_timeout: "{{ ubtu24cis_apt_lock_timeout }}"
 
 - name: "4.1.2 | PATCH | Ensure ufw service is configured"
-  when: ubtu24cis_rule_4_1_2
+  when:
+    - ubtu24cis_rule_4_1_2
+    - not ansible_check_mode or 'ufw' in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
@@ -47,7 +49,9 @@
         state: started
 
 - name: "4.1.3 | PATCH | Ensure ufw incoming default is configured"
-  when: ubtu24cis_rule_4_1_3
+  when:
+    - ubtu24cis_rule_4_1_3
+    - not ansible_check_mode or 'ufw' in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
@@ -65,6 +69,7 @@
   when:
     - ubtu24cis_rule_4_1_4
     - ubtu24cis_ufw_allow_out_ports != "all"
+    - not ansible_check_mode or 'ufw' in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
@@ -84,6 +89,7 @@
   when:
     - ubtu24cis_rule_4_1_4
     - ubtu24cis_ufw_allow_out_ports == "all"
+    - not ansible_check_mode or 'ufw' in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
@@ -95,7 +101,9 @@
   notify: Reload ufw
 
 - name: "4.1.4 | PATCH | Ensure ufw outgoing default is configured"
-  when: ubtu24cis_rule_4_1_4
+  when:
+    - ubtu24cis_rule_4_1_4
+    - not ansible_check_mode or 'ufw' in ansible_facts['packages']
   tags:
     - level2-server
     - level2-workstation
@@ -110,7 +118,9 @@
   notify: Reload ufw
 
 - name: "4.1.5 | PATCH | Ensure ufw routed default is configured"
-  when: ubtu24cis_rule_4_1_5
+  when:
+    - ubtu24cis_rule_4_1_5
+    - not ansible_check_mode or 'ufw' in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
@@ -128,6 +138,7 @@
   when:
     - ubtu24cis_firewall_package == "ufw"
     - ubtu24cis_ufw_use_sysctl
+    - not ansible_check_mode or 'ufw' in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
