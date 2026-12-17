@@ -18,8 +18,7 @@
     - NIST800-53R5_MP-2
   ansible.builtin.shell: |
     set -o pipefail
-    l_valid_shells="^($(awk -F/ '$NF != "nologin" {print}' /etc/shells | sed -rn '/^\//{s,/,\\\\/,g;p}' | paste -s -d '|' -))$"
-    awk -v pat="$l_valid_shells" -F: '($1 != "root" && $NF ~ pat) {print $1}' /etc/passwd
+    grep -E -v '^(root|halt|sync|shutdown):' /etc/passwd | awk -F: '($7 !~ /(nologin|false)$/ && $7 != "/dev/null") { print $1 }'
   args:
     executable: "{{ ubtu24cis_shell_executable }}"
   changed_when: false
@@ -41,6 +40,8 @@
     - NIST800-53R5_CM-6
     - NIST800-53R5_CM-7
     - NIST800-53R5_IA-5
+  vars:
+    warn_control_id: '5.4.2.1'
   block:
     - name: "5.4.2.1 | AUDIT | Ensure root is the only UID 0 account | Get accounts other than root with UID 0"
       ansible.builtin.shell: |
@@ -60,12 +61,10 @@
           - "Warning!! You have accounts other than root with UID 0 - Please resolve"
           - "{{ discovered_uid_zero_accounts_except_root.stdout_lines }}"
 
-    - name: "5.4.2.1 | WARN | Ensure root is the only UID 0 account | warn_count"
+    - name: "5.4.2.1 | AUDIT | Ensure root is the only UID 0 account | Set warning count"
       when: discovered_uid_zero_accounts_except_root.stdout | length > 0
       ansible.builtin.import_tasks:
         file: warning_facts.yml
-      vars:
-        warn_control_id: '5.4.2.1'
 
 - name: "5.4.2.2 | AUDIT | Ensure root is the only GID 0 account"
   when: ubtu24cis_rule_5_4_2_2
@@ -82,11 +81,13 @@
     - NIST800-53R5_IA-5
     - user
     - system
+  vars:
+    warn_control_id: '5.4.2.2'
   block:
     - name: "5.4.2.2 | AUDIT | Ensure root is the only GID 0 account | Get members of gid 0"
       ansible.builtin.shell: |
         set -o pipefail
-        awk -F: '($1 !~ /^(sync|shutdown|halt|operator)/ && $4=="0") {print $1}' /etc/passwd | grep -wv 'root'
+        awk -F: '($1 !~ /^(root|sync|shutdown|halt|operator)$/ && $4=="0") {print $1}' /etc/passwd
       args:
         executable: "{{ ubtu24cis_shell_executable }}"
       changed_when: false
@@ -101,12 +102,10 @@
           - "Warning!! You have accounts other than root with primary GID 0 - Please resolve"
           - "{{ discovered_gid0_members.stdout_lines }}"
 
-    - name: "5.4.2.2 | WARN | Ensure root is the only GID 0 account | warn_count"
+    - name: "5.4.2.2 | AUDIT | Ensure root is the only GID 0 account | Set warning count"
       when: discovered_gid0_members.stdout | length > 0
       ansible.builtin.import_tasks:
         file: warning_facts.yml
-      vars:
-        warn_control_id: '5.4.2.2'
 
 - name: "5.4.2.3 | AUDIT | Ensure group root is the only GID 0 group"
   when: ubtu24cis_rule_5_4_2_3
@@ -114,7 +113,7 @@
     - level1-server
     - level1-workstation
     - automated
-    - patch
+    - audit
     - rule_5.4.2.3
     - NIST800-53R5_CM-1
     - NIST800-53R5_CM-2
@@ -123,35 +122,27 @@
     - NIST800-53R5_IA-5
     - user
     - system
+  vars:
+    warn_control_id: '5.4.2.3'
   block:
     - name: "5.4.2.3 | AUDIT | Ensure group root is the only GID 0 group | Get groups with gid 0"
-      ansible.builtin.shell: |
-        set -o pipefail
-        awk -F: '$3=="0"{print $1}' /etc/group | grep -vw 'root'
-      args:
-        executable: "{{ ubtu24cis_shell_executable }}"
-      check_mode: false
+      ansible.builtin.command: awk -F':' '($3 == "0" && $1 != "root") { print $1 }' /etc/group
       changed_when: false
-      failed_when: discovered_gid0_groups.rc not in [ 0, 1 ]
+      failed_when: discovered_gid0_groups.rc != 0
+      check_mode: false
       register: discovered_gid0_groups
 
-    - name: "5.4.2.3 | AUDIT | Ensure group root is the only GID 0 group | Warning if others gid 0 groups"
-      when:
-        - discovered_gid0_groups is defined
-        - discovered_gid0_groups.stdout | length > 0
+    - name: "5.4.2.3 | AUDIT | Ensure group root is the only GID 0 group | Warning if other groups have GID 0"
+      when: discovered_gid0_groups.stdout | length > 0
       ansible.builtin.debug:
         msg:
           - "Warning!! You have other groups assigned to GID 0 - Please resolve"
           - "{{ discovered_gid0_groups.stdout_lines }}"
 
-    - name: "5.4.2.3 | WARN | Ensure group root is the only GID 0 group | warn_count"
-      when:
-        - discovered_gid0_groups is defined
-        - discovered_gid0_groups.stdout | length > 0
+    - name: "5.4.2.3 | AUDIT | Ensure group root is the only GID 0 group | Set warning count"
+      when: discovered_gid0_groups.stdout | length > 0
       ansible.builtin.import_tasks:
         file: warning_facts.yml
-      vars:
-        warn_control_id: '5.4.2.3'
 
 - name: "5.4.2.4 | PATCH | Ensure root account access is controlled"
   when: ubtu24cis_rule_5_4_2_4
@@ -167,7 +158,9 @@
     msg: "This is set as an assert in tasks/main"
 
 - name: "5.4.2.5 | PATCH | Ensure root PATH Integrity"
-  when: ubtu24cis_rule_5_4_2_5
+  when:
+    - ubtu24cis_rule_5_4_2_5
+    - not ansible_check_mode or ubtu24cis_sudo_package in ansible_facts['packages']
   tags:
     - level1-server
     - level1-workstation
@@ -274,19 +267,17 @@
       ansible.builtin.stat:
         path: "{{ item }}"
       loop:
-        - /root/.bash_profile
+        - /root/.profile
         - /root/.bashrc
       register: discovered_root_profile_files
 
-    - name: "5.4.2.6 | PATCH | Ensure root user umask is configured | Set umask lines"
+    - name: "5.4.2.6 | PATCH | Ensure root user umask is configured | Tighten weak umask statements"
       when: item.stat.exists
       ansible.builtin.replace:
         path: "{{ item.item }}"
-        regexp: '^(\s*)umask\s+\S+.*$'
-        replace: '\1umask {{ ubtu24cis_root_umask }}'
+        regexp: '(?i)^([ \t]*umask[ \t]+)(?!(?:0{0,2}[0-7]?[2367]7|u=[rwx]{0,3},g=[rx]{0,2},o=)(?:[\s#;]|$)|[-$])[^\s#;]+'
+        replace: '\g<1>{{ ubtu24cis_root_umask }}'
       loop: "{{ discovered_root_profile_files.results }}"
-      loop_control:
-        label: "{{ item.item }}"
 
 - name: "5.4.2.7 | PATCH | Ensure system accounts do not have a valid login shell"
   when:
@@ -306,6 +297,7 @@
   block:
     - name: "5.4.2.7 | AUDIT | Ensure system accounts do not have a valid login shell | Find system accounts with a valid shell"
       ansible.builtin.shell: |
+        set -o pipefail
         l_valid_shells="^($(awk -F/ '$NF != "nologin" {print}' /etc/shells | sed -rn '/^\//{s,/,\\\\/,g;p}' | paste -s -d '|' -))$"
         awk -v pat="$l_valid_shells" -v uid_min="{{ min_int_uid }}" -F: '($1 !~ /^(root|halt|sync|shutdown|nfsnobody)$/ && ($3 < uid_min || $3 == 65534) && $NF ~ pat) {print $1}' /etc/passwd
       args:
@@ -316,18 +308,22 @@
       register: discovered_system_accounts_valid_shell
 
     - name: "5.4.2.7 | PATCH | Ensure system accounts do not have a valid login shell | Set shell to nologin"
+      when:
+        - item != ubtu24cis_playbook_user
+        - item not in ubtu24cis_system_users_shell
       ansible.builtin.user:
         name: "{{ item }}"
         shell: /usr/sbin/nologin
         create_home: false
       loop: "{{ discovered_system_accounts_valid_shell.stdout_lines }}"
+      register: discovered_system_accounts_set_nologin
 
 - name: "5.4.2.8 | PATCH | Ensure accounts without a valid login shell are locked | Lock accounts"
   when:
     - ubtu24cis_rule_5_4_2_8
     - ubtu24cis_disruption_high
-    - "item.id not in discovered_interactive_usernames.stdout_lines"
-    - "item.id != 'root'"
+    - item.id not in ubtu24cis_interactive_usernames_current
+    - item.id != 'root'
   tags:
     - level1-server
     - level1-workstation
@@ -346,3 +342,5 @@
   loop: "{{ prelim_captured_passwd_data }}"
   loop_control:
     label: "{{ item.id }}"
+  vars:
+    ubtu24cis_interactive_usernames_current: "{{ discovered_interactive_usernames.stdout_lines | difference(discovered_system_accounts_set_nologin.results | default([]) | selectattr('changed', 'defined') | selectattr('changed') | map(attribute='item') | list) }}"

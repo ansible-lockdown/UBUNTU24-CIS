@@ -1,18 +1,124 @@
 ---
 
-- name: "3.2.1 | PATCH | Ensure dccp kernel module is not available"
+- name: "3.2.1 | PATCH | Ensure atm kernel module is not available"
   when: ubtu24cis_rule_3_2_1
   tags:
-    - level2-server
-    - level2-workstation
+    - level1-server
+    - level1-workstation
     - automated
     - patch
     - rule_3.2.1
     - NIST800-53R5_CM-7
     - NIST800-53R5_SI-4
+    - atm
+  block:
+    - name: "3.2.1 | PATCH | Ensure atm kernel module is not available | modprobe"
+      ansible.builtin.lineinfile:
+        path: /etc/modprobe.d/atm.conf
+        regexp: "{{ item.regexp }}"
+        line: "{{ item.line }}"
+        create: true
+        mode: 'u-x,go-wx'
+      loop:
+        - { regexp: "^(#)?install atm(\\s|$)", line: "install atm /bin/false" }
+        - { regexp: "^(#)?blacklist atm(\\s|$)", line: "blacklist atm" }
+      loop_control:
+        label: "{{ item }}"
+      register: discovered_atm_install_conf
+
+    - name: "3.2.1 | PATCH | Ensure atm kernel module is not available | blacklist"
+      ansible.builtin.lineinfile:
+        path: /etc/modprobe.d/blacklist.conf
+        regexp: "^(#)?blacklist atm(\\s|$)"
+        line: "blacklist atm"
+        create: true
+        mode: 'go-rwx'
+      register: discovered_atm_blacklist_conf
+
+    - name: "3.2.1 | PATCH | Ensure atm kernel module is not available | Unload atm"
+      when: not system_is_container
+      community.general.modprobe:
+        name: atm
+        state: absent
+      failed_when:
+        - discovered_atm_unload is failed
+        - discovered_atm_unload.stderr | default('') is not search('in use|builtin')
+      register: discovered_atm_unload
+
+    - name: "3.2.1 | PATCH | Ensure atm kernel module is not available | Reboot required while atm is in use"
+      when:
+        - not system_is_container
+        - discovered_atm_unload.stderr | default('') is search('in use')
+        - discovered_atm_install_conf is changed or discovered_atm_blacklist_conf is changed
+      ansible.builtin.set_fact:
+        change_requires_reboot: true
+
+- name: "3.2.2 | PATCH | Ensure can kernel module is not available"
+  when: ubtu24cis_rule_3_2_2
+  tags:
+    - level1-server
+    - level1-workstation
+    - automated
+    - patch
+    - rule_3.2.2
+    - NIST800-53R5_CM-7
+    - NIST800-53R5_SI-4
+    - can
+  block:
+    - name: "3.2.2 | PATCH | Ensure can kernel module is not available | modprobe"
+      ansible.builtin.lineinfile:
+        path: /etc/modprobe.d/can.conf
+        regexp: "{{ item.regexp }}"
+        line: "{{ item.line }}"
+        create: true
+        mode: 'u-x,go-wx'
+      loop:
+        - { regexp: "^(#)?install can(\\s|$)", line: "install can /bin/false" }
+        - { regexp: "^(#)?blacklist can(\\s|$)", line: "blacklist can" }
+      loop_control:
+        label: "{{ item }}"
+      register: discovered_can_install_conf
+
+    - name: "3.2.2 | PATCH | Ensure can kernel module is not available | blacklist"
+      ansible.builtin.lineinfile:
+        path: /etc/modprobe.d/blacklist.conf
+        regexp: "^(#)?blacklist can(\\s|$)"
+        line: "blacklist can"
+        create: true
+        mode: 'go-rwx'
+      register: discovered_can_blacklist_conf
+
+    - name: "3.2.2 | PATCH | Ensure can kernel module is not available | Unload can"
+      when: not system_is_container
+      community.general.modprobe:
+        name: can
+        state: absent
+      failed_when:
+        - discovered_can_unload is failed
+        - discovered_can_unload.stderr | default('') is not search('in use|builtin')
+      register: discovered_can_unload
+
+    - name: "3.2.2 | PATCH | Ensure can kernel module is not available | Reboot required while can is in use"
+      when:
+        - not system_is_container
+        - discovered_can_unload.stderr | default('') is search('in use')
+        - discovered_can_install_conf is changed or discovered_can_blacklist_conf is changed
+      ansible.builtin.set_fact:
+        change_requires_reboot: true
+
+- name: "3.2.3 | PATCH | Ensure dccp kernel module is not available"
+  when: ubtu24cis_rule_3_2_3
+  tags:
+    - level1-server
+    - level1-workstation
+    - automated
+    - patch
+    - rule_3.2.3
+    - NIST800-53R5_CM-7
+    - NIST800-53R5_SI-4
     - dccp
   block:
-    - name: "3.2.1 | PATCH | Ensure dccp kernel module is not available | modprobe"
+    - name: "3.2.3 | PATCH | Ensure dccp kernel module is not available | modprobe"
       ansible.builtin.lineinfile:
         path: /etc/modprobe.d/dccp.conf
         regexp: "{{ item.regexp }}"
@@ -20,38 +126,52 @@
         create: true
         mode: 'u-x,go-wx'
       loop:
-        - { regexp: "^(#)?install dccp(\\s|$)", line: "install dccp /bin/true" }
+        - { regexp: "^(#)?install dccp(\\s|$)", line: "install dccp /bin/false" }
         - { regexp: "^(#)?blacklist dccp(\\s|$)", line: "blacklist dccp" }
       loop_control:
         label: "{{ item }}"
+      register: discovered_dccp_install_conf
 
-    - name: "3.2.1 | PATCH | Ensure dccp kernel module is not available | blacklist"
+    - name: "3.2.3 | PATCH | Ensure dccp kernel module is not available | blacklist"
       ansible.builtin.lineinfile:
         path: /etc/modprobe.d/blacklist.conf
         regexp: "^(#)?blacklist dccp(\\s|$)"
         line: "blacklist dccp"
         create: true
         mode: 'go-rwx'
+      register: discovered_dccp_blacklist_conf
 
-    - name: "3.2.1 | PATCH | Ensure dccp kernel module is not available | Disable dccp"
+    - name: "3.2.3 | PATCH | Ensure dccp kernel module is not available | Unload dccp"
       when: not system_is_container
       community.general.modprobe:
         name: dccp
         state: absent
+      failed_when:
+        - discovered_dccp_unload is failed
+        - discovered_dccp_unload.stderr | default('') is not search('in use|builtin')
+      register: discovered_dccp_unload
 
-- name: "3.2.2 | PATCH | Ensure tipc kernel module is not available"
-  when: ubtu24cis_rule_3_2_2
+    - name: "3.2.3 | PATCH | Ensure dccp kernel module is not available | Reboot required while dccp is in use"
+      when:
+        - not system_is_container
+        - discovered_dccp_unload.stderr | default('') is search('in use')
+        - discovered_dccp_install_conf is changed or discovered_dccp_blacklist_conf is changed
+      ansible.builtin.set_fact:
+        change_requires_reboot: true
+
+- name: "3.2.6 | PATCH | Ensure tipc kernel module is not available"
+  when: ubtu24cis_rule_3_2_6
   tags:
-    - level2-server
-    - level2-workstation
+    - level1-server
+    - level1-workstation
     - automated
     - patch
-    - rule_3.2.2
+    - rule_3.2.6
     - NIST800-53R5_CM-7
     - NIST800-53R5_SI-4
     - tipc
   block:
-    - name: "3.2.2 | PATCH | Ensure tipc kernel module is not available | modprobe"
+    - name: "3.2.6 | PATCH | Ensure tipc kernel module is not available | modprobe"
       ansible.builtin.lineinfile:
         path: /etc/modprobe.d/tipc.conf
         regexp: "{{ item.regexp }}"
@@ -59,38 +179,52 @@
         create: true
         mode: 'u-x,go-wx'
       loop:
-        - { regexp: "^(#)?install tipc(\\s|$)", line: "install tipc /bin/true" }
+        - { regexp: "^(#)?install tipc(\\s|$)", line: "install tipc /bin/false" }
         - { regexp: "^(#)?blacklist tipc(\\s|$)", line: "blacklist tipc" }
       loop_control:
         label: "{{ item }}"
+      register: discovered_tipc_install_conf
 
-    - name: "3.2.2 | PATCH | Ensure tipc kernel module is not available | blacklist"
+    - name: "3.2.6 | PATCH | Ensure tipc kernel module is not available | blacklist"
       ansible.builtin.lineinfile:
         path: /etc/modprobe.d/blacklist.conf
         regexp: "^(#)?blacklist tipc(\\s|$)"
         line: "blacklist tipc"
         create: true
         mode: 'go-rwx'
+      register: discovered_tipc_blacklist_conf
 
-    - name: "3.2.2 | PATCH | Ensure tipc kernel module is not available | Disable tipc"
+    - name: "3.2.6 | PATCH | Ensure tipc kernel module is not available | Unload tipc"
       when: not system_is_container
       community.general.modprobe:
         name: tipc
         state: absent
+      failed_when:
+        - discovered_tipc_unload is failed
+        - discovered_tipc_unload.stderr | default('') is not search('in use|builtin')
+      register: discovered_tipc_unload
 
-- name: "3.2.3 | PATCH | Ensure rds kernel module is not available"
-  when: ubtu24cis_rule_3_2_3
+    - name: "3.2.6 | PATCH | Ensure tipc kernel module is not available | Reboot required while tipc is in use"
+      when:
+        - not system_is_container
+        - discovered_tipc_unload.stderr | default('') is search('in use')
+        - discovered_tipc_install_conf is changed or discovered_tipc_blacklist_conf is changed
+      ansible.builtin.set_fact:
+        change_requires_reboot: true
+
+- name: "3.2.4 | PATCH | Ensure rds kernel module is not available"
+  when: ubtu24cis_rule_3_2_4
   tags:
-    - level2-server
-    - level2-workstation
+    - level1-server
+    - level1-workstation
     - automated
     - patch
-    - rule_3.2.3
+    - rule_3.2.4
     - NIST800-53R5_CM-7
     - NIST800-53R5_SI-4
     - rds
   block:
-    - name: "3.2.3 | PATCH | Ensure rds kernel module is not available | modprobe"
+    - name: "3.2.4 | PATCH | Ensure rds kernel module is not available | modprobe"
       ansible.builtin.lineinfile:
         path: /etc/modprobe.d/rds.conf
         regexp: "{{ item.regexp }}"
@@ -98,38 +232,52 @@
         create: true
         mode: 'u-x,go-wx'
       loop:
-        - { regexp: "^(#)?install rds(\\s|$)", line: "install rds /bin/true" }
+        - { regexp: "^(#)?install rds(\\s|$)", line: "install rds /bin/false" }
         - { regexp: "^(#)?blacklist rds(\\s|$)", line: "blacklist rds" }
       loop_control:
         label: "{{ item }}"
+      register: discovered_rds_install_conf
 
-    - name: "3.2.3 | PATCH | Ensure rds kernel module is not available | blacklist"
+    - name: "3.2.4 | PATCH | Ensure rds kernel module is not available | blacklist"
       ansible.builtin.lineinfile:
         path: /etc/modprobe.d/blacklist.conf
         regexp: "^(#)?blacklist rds(\\s|$)"
         line: "blacklist rds"
         create: true
         mode: 'go-rwx'
+      register: discovered_rds_blacklist_conf
 
-    - name: "3.2.3 | PATCH | Ensure rds kernel module is not available | Disable rds"
+    - name: "3.2.4 | PATCH | Ensure rds kernel module is not available | Unload rds"
       when: not system_is_container
       community.general.modprobe:
         name: rds
         state: absent
+      failed_when:
+        - discovered_rds_unload is failed
+        - discovered_rds_unload.stderr | default('') is not search('in use|builtin')
+      register: discovered_rds_unload
 
-- name: "3.2.4 | PATCH | Ensure sctp kernel module is not available"
-  when: ubtu24cis_rule_3_2_4
+    - name: "3.2.4 | PATCH | Ensure rds kernel module is not available | Reboot required while rds is in use"
+      when:
+        - not system_is_container
+        - discovered_rds_unload.stderr | default('') is search('in use')
+        - discovered_rds_install_conf is changed or discovered_rds_blacklist_conf is changed
+      ansible.builtin.set_fact:
+        change_requires_reboot: true
+
+- name: "3.2.5 | PATCH | Ensure sctp kernel module is not available"
+  when: ubtu24cis_rule_3_2_5
   tags:
-    - level2-server
-    - level2-workstation
+    - level1-server
+    - level1-workstation
     - automated
     - patch
-    - rule_3.2.4
+    - rule_3.2.5
     - NIST800-53R5_CM-7
     - NIST800-53R5_SI-4
     - sctp
   block:
-    - name: "3.2.4 | PATCH | Ensure sctp kernel module is not available | modprobe"
+    - name: "3.2.5 | PATCH | Ensure sctp kernel module is not available | modprobe"
       ansible.builtin.lineinfile:
         path: /etc/modprobe.d/sctp.conf
         regexp: "{{ item.regexp }}"
@@ -137,21 +285,35 @@
         create: true
         mode: 'u-x,go-wx'
       loop:
-        - { regexp: "^(#)?install sctp(\\s|$)", line: "install sctp /bin/true" }
+        - { regexp: "^(#)?install sctp(\\s|$)", line: "install sctp /bin/false" }
         - { regexp: "^(#)?blacklist sctp(\\s|$)", line: "blacklist sctp" }
       loop_control:
         label: "{{ item }}"
+      register: discovered_sctp_install_conf
 
-    - name: "3.2.4 | PATCH | Ensure sctp kernel module is not available | blacklist"
+    - name: "3.2.5 | PATCH | Ensure sctp kernel module is not available | blacklist"
       ansible.builtin.lineinfile:
         path: /etc/modprobe.d/blacklist.conf
         regexp: "^(#)?blacklist sctp(\\s|$)"
         line: "blacklist sctp"
         create: true
         mode: 'go-rwx'
+      register: discovered_sctp_blacklist_conf
 
-    - name: "3.2.4 | PATCH | Ensure sctp kernel module is not available | Disable sctp"
+    - name: "3.2.5 | PATCH | Ensure sctp kernel module is not available | Unload sctp"
       when: not system_is_container
       community.general.modprobe:
         name: sctp
         state: absent
+      failed_when:
+        - discovered_sctp_unload is failed
+        - discovered_sctp_unload.stderr | default('') is not search('in use|builtin')
+      register: discovered_sctp_unload
+
+    - name: "3.2.5 | PATCH | Ensure sctp kernel module is not available | Reboot required while sctp is in use"
+      when:
+        - not system_is_container
+        - discovered_sctp_unload.stderr | default('') is search('in use')
+        - discovered_sctp_install_conf is changed or discovered_sctp_blacklist_conf is changed
+      ansible.builtin.set_fact:
+        change_requires_reboot: true

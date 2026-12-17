@@ -25,7 +25,9 @@
     file: cis_5.3.3.1.x.yml
 
 - name: "SECTION | 5.3.3.2.x | Configure pam_pwquality module"
-  when: not system_is_container
+  when:
+    - not system_is_container
+    - not ansible_check_mode or 'libpam-pwquality' in ansible_facts['packages']
   ansible.builtin.import_tasks:
     file: cis_5.3.3.2.x.yml
 

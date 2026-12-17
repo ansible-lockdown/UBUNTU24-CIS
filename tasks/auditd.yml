@@ -29,19 +29,6 @@
   vars:
     exclude_options: "{{ ubtu24cis_priv_command_excluded_mounts | join('|') }}"
 
-- name: "POST | AUDIT | Check if auditd is immutable before changes"
-  when: "'auditd' in ansible_facts['packages']"
-  tags: always
-  ansible.builtin.shell: |
-    set -o pipefail
-    auditctl -s | grep "enabled 2"
-  args:
-    executable: "{{ ubtu24cis_shell_executable }}"
-  changed_when: false
-  failed_when: discovered_auditd_immutable_check.rc not in [ 0, 1 ]
-  check_mode: false
-  register: discovered_auditd_immutable_check
-
 - name: "POST | AUDITD | Apply auditd template for section 6.2.4.x"
   when: update_audit_template
   vars:
